@@ -3,6 +3,9 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+# Arquivos gerados pelos modelos
+outputs/
+
 # C extensions
 *.so
 
