@@ -1,0 +1,2 @@
+filename,model,n_items,cap_value,fmax_value,fmax_premise,status,solve_time_s,objective,upper_bound,lower_bound,gap_pct,lp_relaxation,n_binary,n_continuous,n_constraints,scenario_id,k_scenarios
+F1,flex,6,60.0,9.0,1.5*n=6,OPTIMAL,0.023999929428100586,11287538.0,11287538.0,11257653.666666666,0.2647551072105711,11257653.666666668,540,720,1260,49,2

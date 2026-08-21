@@ -1,0 +1,2 @@
+filename,model,n_items,cap_value,fmax_value,fmax_premise,status,solve_time_s,objective,upper_bound,lower_bound,gap_pct,lp_relaxation,n_binary,n_continuous,n_constraints,k_scenarios
+G51,flex,12,140.0,18.0,1.5*n=12,TIME_LIMIT,1805.965000152588,98057.99997010002,98057.99997010002,90609.74079999245,7.5957690064846375,73953.68877812517,4320,5184,9361,2
