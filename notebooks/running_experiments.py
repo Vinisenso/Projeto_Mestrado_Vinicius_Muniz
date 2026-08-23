@@ -45,7 +45,7 @@ FMAX_METHODS    = ["1.5n", "2n", "n2"]
 
 # Maximum execution time in minutes — only used if USE_TIME_LIMIT=True
 USE_TIME_LIMIT  = True
-TIME_LIMIT_MIN  = 3 * 60  # 3 hours
+TIME_LIMIT_MIN  = 20 * 60  # 20 hours
 
 PROGRESS_FILE   = os.path.join(ROOT, "progress.xlsx")
 
@@ -211,8 +211,30 @@ for k in K_VALUES:
 
                     row = _get_row(progress, instance_name, model_name,
                                    k, float(cap), fmax_val)
-                    if row is not None and int(row["SAA"]) == 1:
+
+                    # Check the SAA metrics file on disk (source of truth for resume)
+                    cap_str_saa   = f"C{int(cap)}"
+                    fmax_str_saa  = f"FMax{fmax_val:g}"
+                    prefix_saa    = f"{instance_name}_{cap_str_saa}_{fmax_str_saa}"
+                    ts_dir_saa    = os.path.join(ROOT, f"Exp_{instance_name}",
+                                                 "results", f"K{k}_results", "two_stage")
+                    saa_on_disk   = os.path.isfile(
+                        os.path.join(ts_dir_saa, f"{prefix_saa}_{model_name}_metrics.csv")
+                    )
+
+                    excel_saa_done = row is not None and int(row["SAA"]) == 1
+
+                    if excel_saa_done or saa_on_disk:
                         print(f"    [SAA] {model_name} K={k} — already completed, skipping.")
+                        # Sync Excel if the metrics file exists but Excel is behind
+                        if saa_on_disk and not excel_saa_done:
+                            current_eval = int(row["Evaluation"]) if row is not None else 0
+                            progress = _upsert_row(
+                                progress, instance_name, model_name,
+                                k, float(cap), fmax_val,
+                                saa=1, evaluation=current_eval,
+                            )
+                            _save_progress(progress)
                         continue
 
                     if _time_exceeded(t_start):
@@ -267,10 +289,28 @@ for k in K_VALUES:
                         print(f"    [Eval] {model_name} K={k} — SAA not completed, skipping.")
                         continue
 
-                    done = int(row["Evaluation"]) if row is not None else 0
+                    # Count completed scenarios from disk (source of truth for resume)
+                    cap_str_chk  = f"C{int(cap)}"
+                    fmax_str_chk = f"FMax{fmax_val:g}"
+                    prefix_chk   = f"{instance_name}_{cap_str_chk}_{fmax_str_chk}"
+                    eval_dir_chk = os.path.join(ROOT, f"Exp_{instance_name}",
+                                                "results", f"K{k}_results", "evaluation")
+                    done = len([
+                        f for f in os.listdir(eval_dir_chk)
+                        if f.startswith(f"{prefix_chk}_{model_name}_scenario_")
+                           and f.endswith(".csv")
+                    ]) if os.path.isdir(eval_dir_chk) else 0
+
                     if done >= K_EVAL:
                         print(f"    [Eval] {model_name} K={k} — already completed "
                               f"({done}/{K_EVAL}), skipping.")
+                        # Sync Excel if it's behind
+                        if row is None or int(row["Evaluation"]) < K_EVAL:
+                            progress = _upsert_row(
+                                progress, instance_name, model_name,
+                                k, float(cap), fmax_val, saa=1, evaluation=done,
+                            )
+                            _save_progress(progress)
                         continue
 
                     if _time_exceeded(t_start):
@@ -285,7 +325,7 @@ for k in K_VALUES:
                     _print_run_header("Evaluation", instance_name, model_name,
                                       k, float(cap), fmax_val, t_start)
                     if done > 0:
-                        print(f"    Resuming from scenario {done}.")
+                        print(f"    Resuming from scenario {done} ({done}/{K_EVAL} already done).")
                     try:
                         run_evaluation(
                             data, instance_name, [k],
@@ -305,16 +345,11 @@ for k in K_VALUES:
                         print(f"    [Eval] {model_name} K={k} completed "
                               f"| t={_elapsed_str(t_start)}")
                     except Exception:
-                        eval_dir    = os.path.join(ROOT, f"Exp_{instance_name}",
-                                                   "results", f"K{k}_results", "evaluation")
-                        cap_str     = f"C{int(cap)}"
-                        fmax_str    = f"FMax{fmax_val:g}"
-                        file_prefix = f"{instance_name}_{cap_str}_{fmax_str}"
-                        completed   = len([
-                            f for f in os.listdir(eval_dir)
-                            if f.startswith(f"{file_prefix}_{model_name}_scenario_")
+                        completed = len([
+                            f for f in os.listdir(eval_dir_chk)
+                            if f.startswith(f"{prefix_chk}_{model_name}_scenario_")
                                and f.endswith(".csv")
-                        ]) if os.path.isdir(eval_dir) else done
+                        ]) if os.path.isdir(eval_dir_chk) else done
 
                         print(f"    [ERROR] Eval {model_name} K={k} "
                               f"(completed: {completed}/{K_EVAL}) | t={_elapsed_str(t_start)}:")

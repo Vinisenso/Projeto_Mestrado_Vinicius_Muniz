@@ -261,10 +261,35 @@ def run_evaluation(
                 )
 
             start = (eval_scenario_start or {}).get(k, {}).get(model_name, 0)
-            scenario_metrics = []
+
+            # Collect IDs already on disk so resume skips exact files (not count-based)
+            done_ids: set[int] = set()
+            if start > 0:
+                for fname in os.listdir(eval_dir):
+                    if (fname.startswith(f"{file_prefix}_{model_name}_scenario_")
+                            and fname.endswith(".csv")):
+                        try:
+                            sid = int(fname.split("_scenario_")[1].replace(".csv", ""))
+                            done_ids.add(sid)
+                        except ValueError:
+                            pass
+
+            # Load already-completed scenario metrics for a complete summary
+            scenario_metrics: list[dict] = []
+            if done_ids:
+                for fname in sorted(
+                    f for f in os.listdir(eval_dir)
+                    if f.startswith(f"{file_prefix}_{model_name}_scenario_") and f.endswith(".csv")
+                ):
+                    try:
+                        row_df = pd.read_csv(os.path.join(eval_dir, fname))
+                        scenario_metrics.extend(row_df.to_dict("records"))
+                    except Exception:
+                        pass
+
             for scenario in eval_scenarios:
                 p = scenario["scenario_id"]
-                if p < start:
+                if p in done_ids:
                     continue
                 metrics = solve_second_stage(
                     scenario, fs_values, model_name,
@@ -283,15 +308,15 @@ def run_evaluation(
                 )
                 scenario_metrics.append(metrics)
 
-            # Summary across all evaluation scenarios
+            # Summary across all evaluation scenarios (including previously completed ones)
             summary_df = pd.DataFrame(scenario_metrics)
             summary_df.to_csv(
                 os.path.join(eval_dir, f"{file_prefix}_{model_name}_summary.csv"), index=False
             )
 
-            mean_obj = summary_df["objective"].mean()
+            mean_obj = summary_df["objective"].mean() if not summary_df.empty else float("nan")
             print(f"  [K={k}] {model_name} eval: mean_obj={mean_obj:.4f} "
-                  f"over {len(eval_scenarios)} scenarios")
+                  f"over {len(summary_df)} scenarios")
 
             all_eval[k][model_name] = scenario_metrics
 
